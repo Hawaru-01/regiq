@@ -1,0 +1,16 @@
+{
+  "name": "regiq-server",
+  "version": "1.0.0",
+  "description": "RegiQ local queue management server (Express + WebSocket + SQLite + Firebase sync + ESP32/GSM)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "ws": "^8.18.0"
+  }
+}

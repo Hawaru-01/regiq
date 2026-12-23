@@ -1,0 +1,441 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model (RegiQ Student Queue Portal & Registrar)
+    // ===============================================================
+    //
+    // Collection: users/{userId}
+    //   Student profiles (contains PII; owner + active staff/admin read, owner write).
+    //   Required fields:
+    //     - uid: string (immutable, == userId)
+    //     - name: string (1..100)
+    //     - studentId: string (1..40)
+    //     - email: string (3..120, valid email format)
+    //     - mobile: string (7..20)
+    //     - role: string (immutable, == 'student')
+    //     - createdAt: timestamp (immutable)
+    //     - updatedAt: timestamp
+    //
+    // Collection: staff/{staffId}
+    //   Registrar staff & admin registry (admin-managed; bootstrap admin self-init).
+    //   Required fields:
+    //     - uid: string (immutable, == staffId)
+    //     - name: string (1..100)
+    //     - email: string (3..120, valid email format)
+    //     - role: string ('staff' | 'admin')
+    //     - assignedWindow: string (0..40)
+    //     - active: bool
+    //     - createdAt: timestamp (immutable)
+    //     - updatedAt: timestamp
+    //
+    // Collection: staff_requests/{requestId}
+    //   Pending staff access requests (owner create/read/delete, admin read/update/delete).
+    //   Required fields:
+    //     - uid: string (immutable, == requestId)
+    //     - name: string (1..100)
+    //     - email: string (3..120, valid email format)
+    //     - requestedWindow: string (1..40)
+    //     - status: string ('pending' on create; 'pending' | 'approved' | 'rejected' on admin update)
+    //     - createdAt: timestamp (immutable)
+    //   Optional fields:
+    //     - updatedAt: timestamp (required on update)
+    //
+    // Collection: counters/{dateKey}
+    //   Daily ticket sequence counters (dateKey format: YYYY-MM-DD).
+    //   Required fields:
+    //     - lastSeq: int (== 1 on create; == resource.data.lastSeq + 1 on update)
+    //     - updatedAt: timestamp
+    //
+    // Collection: tickets/{ticketId}
+    //   Queue tickets (student owner + active staff/admin read; strict role-scoped writes).
+    //   Required fields:
+    //     - number: string (3..16, immutable)
+    //     - seq: int (> 0, immutable)
+    //     - dateKey: string (YYYY-MM-DD, immutable)
+    //     - userId: string (1..128, immutable)
+    //     - clientName: string (1..100)
+    //     - transaction: string (2..100)
+    //     - assignedWindow: string (0..40)
+    //     - priority: string ('Regular' | 'PWD' | 'Senior Citizen' | 'Pregnant Client')
+    //     - priorityVerified: bool (false on student create)
+    //     - status: string ('Waiting' | 'Called' | 'Serving' | 'Completed' | 'Skipped' | 'Cancelled')
+    //     - token: string (4..40, immutable)
+    //     - source: string ('online' | 'walkin', immutable; 'online' on student create)
+    //     - createdAt: timestamp (immutable)
+    //     - updatedAt: timestamp
+    //   Optional fields:
+    //     - studentId: string | null (0..40)
+    //     - clientEmail: string | null (0..120)
+    //     - clientMobile: string | null (0..20)
+    //     - windowPreference: string | null (0..40)
+    //     - estimate: string | null (0..60)
+    //     - notes: string | null (0..500)
+    //     - calledAt: timestamp | null (null/absent on student create)
+    //     - completedAt: timestamp | null (null/absent on student create)
+    //     - handledByUid: string | null (0..128, null/absent on student create)
+    //     - handledByName: string | null (0..100, null/absent on student create)
+    //
+    // Collection: windows/{windowId}
+    //   Publicly readable service window state for Lobby Live Display & students (NO student PII).
+    //   Required fields:
+    //     - name: string (1..40)
+    //     - status: string ('open' | 'paused' | 'closed')
+    //     - updatedAt: timestamp
+    //   Optional fields:
+    //     - staffUid: string | null (0..128)
+    //     - staffName: string | null (0..100)
+    //     - currentTicketId: string | null (0..128)
+    //     - currentNumber: string | null (0..16)
+    //     - currentTransaction: string | null (0..100)
+    //
+    // Collection: queue_settings/{settingId}
+    //   Publicly readable announcements & defaults (restricted to document 'config').
+    //   Required fields:
+    //     - updatedAt: timestamp
+    //   Optional fields:
+    //     - announcement: string (0..400)
+    //     - defaultEstimate: string (0..60)
+    //     - campusName: string (0..100)
+    //     - officeHours: string (0..120)
+    //     - updatedBy: string | null (0..128)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+        request.auth.uid == 'JVI4PYWbN9O3az4n20eC7gJdnEg1' &&
+        request.auth.token.email == 'colarjhon@gmail.com';
+    }
+
+    function staffDoc() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
+    function isActiveStaff() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        staffDoc().data.active == true &&
+        staffDoc().data.role in ['staff', 'admin'];
+    }
+
+    function isAdmin() {
+      return (isSignedIn() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        staffDoc().data.active == true &&
+        staffDoc().data.role == 'admin') ||
+        isBootstrapAdmin();
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidStringLength(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] is timestamp;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string &&
+        dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidStudentProfile(data, userId) {
+      let fields = ['uid', 'name', 'studentId', 'email', 'mobile', 'role', 'createdAt', 'updatedAt'];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.uid is string && data.uid == userId &&
+        isValidStringLength(data.name, 1, 100) &&
+        isValidStringLength(data.studentId, 1, 40) &&
+        isValidStringLength(data.email, 3, 120) &&
+        isValidEmail(data.email) &&
+        isValidStringLength(data.mobile, 7, 20) &&
+        data.role == 'student' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffDoc(data, staffId) {
+      let fields = ['uid', 'name', 'email', 'role', 'assignedWindow', 'active', 'createdAt', 'updatedAt'];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.uid is string && data.uid == staffId &&
+        isValidStringLength(data.name, 1, 100) &&
+        isValidStringLength(data.email, 3, 120) &&
+        isValidEmail(data.email) &&
+        data.role in ['staff', 'admin'] &&
+        isValidStringLength(data.assignedWindow, 0, 40) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffRequest(data, requestId) {
+      let requiredFields = ['uid', 'name', 'email', 'requestedWindow', 'status', 'createdAt'];
+      let allowedFields = ['uid', 'name', 'email', 'requestedWindow', 'status', 'createdAt', 'updatedAt'];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        data.uid is string && data.uid == requestId &&
+        isValidStringLength(data.name, 1, 100) &&
+        isValidStringLength(data.email, 3, 120) &&
+        isValidEmail(data.email) &&
+        isValidStringLength(data.requestedWindow, 1, 40) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is timestamp &&
+        (!( 'updatedAt' in data ) || data.updatedAt is timestamp);
+    }
+
+    function isValidCounter(data, dateKey) {
+      let fields = ['lastSeq', 'updatedAt'];
+      return isValidDateKey(dateKey) &&
+        hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.lastSeq is int &&
+        data.lastSeq >= 1 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTicket(data) {
+      let allowedFields = [
+        'number', 'seq', 'dateKey', 'userId', 'clientName', 'studentId',
+        'clientEmail', 'clientMobile', 'transaction', 'windowPreference',
+        'assignedWindow', 'priority', 'priorityVerified', 'status', 'token',
+        'estimate', 'notes', 'source', 'createdAt', 'updatedAt',
+        'calledAt', 'completedAt', 'handledByUid', 'handledByName'
+      ];
+      let requiredFields = [
+        'number', 'seq', 'dateKey', 'userId', 'clientName', 'transaction',
+        'assignedWindow', 'priority', 'priorityVerified', 'status', 'token',
+        'source', 'createdAt', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        isValidStringLength(data.number, 3, 16) &&
+        data.seq is int && data.seq > 0 &&
+        isValidDateKey(data.dateKey) &&
+        isValidStringLength(data.userId, 1, 128) &&
+        isValidStringLength(data.clientName, 1, 100) &&
+        isValidOptionalNullableString(data, 'studentId', 40) &&
+        isValidOptionalNullableString(data, 'clientEmail', 120) &&
+        isValidOptionalNullableString(data, 'clientMobile', 20) &&
+        isValidStringLength(data.transaction, 2, 100) &&
+        isValidOptionalNullableString(data, 'windowPreference', 40) &&
+        isValidStringLength(data.assignedWindow, 0, 40) &&
+        data.priority in ['Regular', 'PWD', 'Senior Citizen', 'Pregnant Client'] &&
+        data.priorityVerified is bool &&
+        data.status in ['Waiting', 'Called', 'Serving', 'Completed', 'Skipped', 'Cancelled'] &&
+        isValidStringLength(data.token, 4, 40) &&
+        isValidOptionalNullableString(data, 'estimate', 60) &&
+        isValidOptionalNullableString(data, 'notes', 500) &&
+        data.source in ['online', 'walkin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidOptionalTimestamp(data, 'calledAt') &&
+        isValidOptionalTimestamp(data, 'completedAt') &&
+        isValidOptionalNullableString(data, 'handledByUid', 128) &&
+        isValidOptionalNullableString(data, 'handledByName', 100);
+    }
+
+    function isValidWindow(data) {
+      let allowedFields = [
+        'name', 'status', 'staffUid', 'staffName',
+        'currentTicketId', 'currentNumber', 'currentTransaction', 'updatedAt'
+      ];
+      let requiredFields = ['name', 'status', 'updatedAt'];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        isValidStringLength(data.name, 1, 40) &&
+        data.status in ['open', 'paused', 'closed'] &&
+        isValidOptionalNullableString(data, 'staffUid', 128) &&
+        isValidOptionalNullableString(data, 'staffName', 100) &&
+        isValidOptionalNullableString(data, 'currentTicketId', 128) &&
+        isValidOptionalNullableString(data, 'currentNumber', 16) &&
+        isValidOptionalNullableString(data, 'currentTransaction', 100) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQueueSettings(data) {
+      let allowedFields = [
+        'announcement', 'defaultEstimate', 'campusName',
+        'officeHours', 'updatedAt', 'updatedBy'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, ['updatedAt']) &&
+        (!( 'announcement' in data ) || isValidStringLength(data.announcement, 0, 400)) &&
+        (!( 'defaultEstimate' in data ) || isValidStringLength(data.defaultEstimate, 0, 60)) &&
+        (!( 'campusName' in data ) || isValidStringLength(data.campusName, 0, 100)) &&
+        (!( 'officeHours' in data ) || isValidStringLength(data.officeHours, 0, 120)) &&
+        data.updatedAt is timestamp &&
+        isValidOptionalNullableString(data, 'updatedBy', 128);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // A. Student profiles
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isActiveStaff() || isAdmin());
+      allow list: if isActiveStaff() || isAdmin();
+      allow create: if isSignedIn() &&
+        request.auth.uid == userId &&
+        isValidStudentProfile(request.resource.data, userId);
+      allow update: if isSignedIn() &&
+        request.auth.uid == userId &&
+        isValidStudentProfile(request.resource.data, userId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.role == 'student' &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    // B. Registrar staff & admin registry
+    match /staff/{staffId} {
+      allow get: if isSignedIn() && (request.auth.uid == staffId || isActiveStaff() || isAdmin());
+      allow list: if isActiveStaff() || isAdmin();
+      allow create: if isValidStaffDoc(request.resource.data, staffId) && (
+        isAdmin() ||
+        (isBootstrapAdmin() &&
+          request.auth.uid == staffId &&
+          request.resource.data.role == 'admin' &&
+          request.resource.data.active == true)
+      );
+      allow update: if isAdmin() &&
+        isValidStaffDoc(request.resource.data, staffId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin() && staffId != request.auth.uid;
+    }
+
+    // C. Pending staff access requests
+    match /staff_requests/{requestId} {
+      allow get: if isSignedIn() && (request.auth.uid == requestId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        request.auth.uid == requestId &&
+        isValidStaffRequest(request.resource.data, requestId) &&
+        request.resource.data.status == 'pending';
+      allow update: if isAdmin() &&
+        isValidStaffRequest(request.resource.data, requestId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+        'updatedAt' in request.resource.data &&
+        request.resource.data.updatedAt is timestamp;
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == requestId);
+    }
+
+    // D. Daily ticket sequence counters
+    match /counters/{dateKey} {
+      allow get: if isSignedIn();
+      allow list: if isActiveStaff() || isAdmin();
+      allow create: if isSignedIn() &&
+        isValidCounter(request.resource.data, dateKey) &&
+        request.resource.data.lastSeq == 1;
+      allow update: if isSignedIn() &&
+        isValidCounter(request.resource.data, dateKey) &&
+        resource.data.lastSeq is int &&
+        request.resource.data.lastSeq == resource.data.lastSeq + 1;
+      allow delete: if false;
+    }
+
+    // E. Queue tickets
+    match /tickets/{ticketId} {
+      allow get, list: if isSignedIn() &&
+        (resource.data.userId == request.auth.uid || isActiveStaff() || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidTicket(request.resource.data) && (
+          ((isActiveStaff() || isAdmin()) && request.resource.data.source in ['online', 'walkin']) ||
+          (!(isActiveStaff() || isAdmin()) &&
+            request.resource.data.userId == request.auth.uid &&
+            request.resource.data.source == 'online' &&
+            request.resource.data.status == 'Waiting' &&
+            request.resource.data.priorityVerified == false &&
+            (!('calledAt' in request.resource.data) || request.resource.data.calledAt == null) &&
+            (!('completedAt' in request.resource.data) || request.resource.data.completedAt == null) &&
+            (!('handledByUid' in request.resource.data) || request.resource.data.handledByUid == null) &&
+            (!('handledByName' in request.resource.data) || request.resource.data.handledByName == null))
+        );
+
+      allow update: if isSignedIn() &&
+        isValidTicket(request.resource.data) && (
+          ((isActiveStaff() || isAdmin()) &&
+            areImmutableFieldsUnchanged(['number', 'seq', 'dateKey', 'userId', 'token', 'source', 'createdAt']) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'assignedWindow', 'priorityVerified', 'estimate',
+              'notes', 'updatedAt', 'calledAt', 'completedAt',
+              'handledByUid', 'handledByName'
+            ])) ||
+          (resource.data.userId == request.auth.uid &&
+            resource.data.status in ['Waiting', 'Called'] &&
+            request.resource.data.status == 'Cancelled' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            request.resource.data.updatedAt is timestamp)
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // F. Publicly readable service window state (NO student PII)
+    match /windows/{windowId} {
+      allow read: if true;
+      allow create, update: if (isActiveStaff() || isAdmin()) &&
+        isValidWindow(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // G. Publicly readable queue announcements & defaults
+    match /queue_settings/{settingId} {
+      allow read: if true;
+      allow create, update: if (isActiveStaff() || isAdmin()) &&
+        settingId == 'config' &&
+        isValidQueueSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    // H. Default deny fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

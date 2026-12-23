@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RegiQ | Student Queue Portal</title>
+  <link rel="stylesheet" href="/css/regiq.css">
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="logo">R</div>RegiQ</div>
+    <div class="header-right">
+      <a href="/display">Live Display</a>
+      <a href="/manage">Management Portal</a>
+      <span class="pill" id="connPill">● Live Queue</span>
+      <span id="userLabel">Guest</span>
+      <button class="btn sm secondary hidden" id="headerSignOutBtn">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="welcome">
+      <div>
+        <div class="eyebrow">Marikina Polytechnic College</div>
+        <h1>Student Queue Portal</h1>
+        <p>Register for a Registrar transaction and monitor your live queue from anywhere on campus.</p>
+      </div>
+      <div class="hint" id="todayLabel">Registrar Services · Live Portal</div>
+    </section>
+
+    <div id="announcementBanner" class="banner-announce hidden"></div>
+
+    <div class="layout">
+      <aside class="side" id="sidebar">
+        <button class="navbtn active" data-page="account"><span>◉</span> Account</button>
+        <button class="navbtn" data-page="register"><span>＋</span> Get a ticket</button>
+        <button class="navbtn" data-page="monitor"><span>▤</span> My queue</button>
+      </aside>
+
+      <section class="content">
+        <!-- ACCOUNT PAGE -->
+        <div class="panel" id="page-account">
+          <div id="authView">
+            <h2>Welcome to RegiQ</h2>
+            <p class="sub">Sign in to your student account or create one to access live Registrar queue services.</p>
+            <div id="authAlert" class="alert"></div>
+            <div class="grid2">
+              <div>
+                <h3 style="font-size:15px;margin:0 0 15px;color:var(--navy)">Sign in</h3>
+                <div class="field"><label>Email address</label><input id="loginEmail" type="email" placeholder="student@example.com"></div>
+                <div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Enter password"></div>
+                <button class="btn" id="loginBtn">Sign in</button>
+              </div>
+              <div>
+                <h3 style="font-size:15px;margin:0 0 15px;color:var(--navy)">Create account</h3>
+                <div class="field"><label>Full name</label><input id="regName" placeholder="Enter your full name"></div>
+                <div class="field"><label>Student / client ID</label><input id="regId" placeholder="e.g. 2023-00412"></div>
+                <div class="field"><label>Email address</label><input id="regEmail" type="email" placeholder="student@example.com"></div>
+                <div class="field"><label>Mobile number</label><input id="regMobile" type="tel" placeholder="09XXXXXXXXX"></div>
+                <div class="field"><label>Password</label><input id="regPass" type="password" placeholder="At least 6 characters"></div>
+                <button class="btn" id="registerBtn">Create account</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="profileView" class="hidden">
+            <div class="row-between" style="margin-bottom:14px">
+              <div>
+                <h2>Your Account</h2>
+                <p class="sub" style="margin-bottom:0">Signed in and connected to live RegiQ queue updates.</p>
+              </div>
+              <button class="btn secondary" id="signOutBtn">Sign out</button>
+            </div>
+            <div id="profileAlert" class="alert"></div>
+            <div class="grid2">
+              <div class="field"><label>Full name</label><input id="profName"></div>
+              <div class="field"><label>Student / client ID</label><input id="profId"></div>
+              <div class="field"><label>Email address</label><input id="profEmail" disabled></div>
+              <div class="field"><label>Mobile number</label><input id="profMobile" type="tel"></div>
+            </div>
+            <div class="row">
+              <button class="btn" id="saveProfileBtn">Save profile</button>
+              <button class="btn secondary" id="goTicketBtn">Get a queue ticket</button>
+              <button class="btn secondary" id="goMonitorBtn">View my queue</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- GET TICKET PAGE -->
+        <div class="panel hidden" id="page-register">
+          <h2>Get a queue ticket</h2>
+          <p class="sub">Choose the Registrar service you need. RegiQ issues a live digital QR ticket synced with the Registrar desk.</p>
+          <div id="ticketAlert" class="alert"></div>
+          <div id="registerForm">
+            <div class="grid2">
+              <div class="field"><label>Client name</label><input id="clientName" disabled></div>
+              <div class="field"><label>Student / client ID</label><input id="clientStudentId" disabled></div>
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label>Registrar transaction</label>
+                <select id="transaction">
+                  <option value="">Select a transaction</option>
+                  <option>Transcript of Records (TOR)</option>
+                  <option>Certificate of Enrollment</option>
+                  <option>Certificate of Grades</option>
+                  <option>Good Moral Certificate</option>
+                  <option>Honorable Dismissal</option>
+                  <option>Correction of Student Records</option>
+                  <option>Other Registrar Inquiry</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Service window preference</label>
+                <select id="windowPref">
+                  <option value="Auto-assigned">No preference (auto-assign)</option>
+                  <option value="Window 1">Window 1</option>
+                  <option value="Window 2">Window 2</option>
+                  <option value="Window 3">Window 3</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label>Priority category (if applicable)</label>
+              <select id="priority">
+                <option value="Regular">Regular queue</option>
+                <option value="PWD">Person with disability (subject to verification)</option>
+                <option value="Senior Citizen">Senior citizen (subject to verification)</option>
+                <option value="Pregnant Client">Pregnant client (subject to verification)</option>
+              </select>
+            </div>
+            <div class="notice">Priority selection is a request only. Registrar personnel must verify eligibility before priority treatment. One active ticket is allowed per account at a time.</div>
+            <button class="btn" id="createTicketBtn">Generate QR queue ticket</button>
+          </div>
+          <div id="ticketResult" class="hidden"></div>
+        </div>
+
+        <!-- MY QUEUE PAGE -->
+        <div class="panel hidden" id="page-monitor">
+          <div class="row-between" style="margin-bottom:8px">
+            <div>
+              <h2>My queue</h2>
+              <p class="sub" style="margin-bottom:14px">Real-time status for your ticket and live service window calls.</p>
+            </div>
+            <a class="btn sm secondary" href="/display" target="_blank" rel="noopener">Open full display board ↗</a>
+          </div>
+
+          <div class="stats" id="liveWindowsStrip"></div>
+          <div id="monitorAlert" class="alert"></div>
+          <div id="monitorContent">
+            <div class="empty">
+              <div class="symbol">▤</div>
+              <b>No active ticket</b>
+              <p class="hint">Sign in and get a queue ticket to see your live status here.</p>
+            </div>
+          </div>
+          <div id="historySection" class="hidden" style="margin-top:26px">
+            <div class="divider"></div>
+            <h3 style="font-size:16px;color:var(--navy);margin:0 0 12px">Recent ticket history</h3>
+            <div id="historyList" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="foot">RegiQ · Marikina Polytechnic College Registrar Queue Portal · Powered by Firebase</div>
+  </main>
+
+  <script type="module" src="/js/student.js"></script>
+</body>
+</html>

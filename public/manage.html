@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RegiQ | Registrar Management Console</title>
+  <link rel="stylesheet" href="/css/regiq.css">
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="logo">R</div>RegiQ <span class="badge badge-called" style="font-size:11px">Management</span></div>
+    <div class="header-right">
+      <a href="/">Student Portal</a>
+      <a href="/display" target="_blank" rel="noopener">Live Display ↗</a>
+      <span class="pill" id="connPill">● Connecting</span>
+      <span id="staffLabel">Not signed in</span>
+      <button class="btn sm secondary hidden" id="headerSignOutBtn">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="welcome">
+      <div>
+        <div class="eyebrow">Marikina Polytechnic College · Registrar Staff</div>
+        <h1>Queue Management Console</h1>
+        <p>Call tickets across service windows, verify priority eligibility, issue walk-in tickets, and manage queue settings.</p>
+      </div>
+      <div class="hint" id="todayLabel">Live Console</div>
+    </section>
+
+    <!-- AUTH / ONBOARDING VIEW -->
+    <div id="authGatePanel" class="panel">
+      <div id="staffLoginSection">
+        <h2>Staff Sign In</h2>
+        <p class="sub">Sign in with your authorized Registrar staff or administrator account.</p>
+        <div id="manageAuthAlert" class="alert"></div>
+        <div class="grid2">
+          <div>
+            <h3 style="font-size:15px;margin:0 0 14px;color:var(--navy)">Sign in</h3>
+            <div class="field"><label>Email address</label><input id="staffLoginEmail" type="email" placeholder="staff@mpc.edu.ph"></div>
+            <div class="field"><label>Password</label><input id="staffLoginPass" type="password" placeholder="Enter password"></div>
+            <button class="btn" id="staffLoginBtn">Sign in to Console</button>
+          </div>
+          <div>
+            <h3 style="font-size:15px;margin:0 0 14px;color:var(--navy)">Create Staff Account</h3>
+            <div class="field"><label>Full name</label><input id="staffRegName" placeholder="Registrar Personnel Name"></div>
+            <div class="field"><label>Email address</label><input id="staffRegEmail" type="email" placeholder="staff@mpc.edu.ph"></div>
+            <div class="field"><label>Password</label><input id="staffRegPass" type="password" placeholder="At least 6 characters"></div>
+            <button class="btn secondary" id="staffRegBtn">Create account</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="onboardingSection" class="hidden">
+        <h2>Staff Access Verification</h2>
+        <p class="sub" id="onboardingSub">Checking your staff authorization...</p>
+        <div id="onboardingAlert" class="alert"></div>
+        <div id="onboardingBody"></div>
+      </div>
+    </div>
+
+    <!-- MAIN MANAGEMENT WORKSPACE -->
+    <div id="consoleWorkspace" class="layout hidden">
+      <aside class="side">
+        <button class="navbtn active" data-tab="desk"><span>⊞</span> Queue Desk</button>
+        <button class="navbtn" data-tab="walkin"><span>＋</span> Walk-in Ticket</button>
+        <button class="navbtn" data-tab="settings"><span>⚙</span> Settings</button>
+        <button class="navbtn hidden" id="navStaffBtn" data-tab="staff"><span>◎</span> Staff &amp; Access</button>
+      </aside>
+
+      <section class="content">
+        <!-- TAB: QUEUE DESK -->
+        <div class="panel" id="tab-desk">
+          <div class="row-between" style="margin-bottom:14px">
+            <div>
+              <h2>Live Queue Desk</h2>
+              <p class="sub" style="margin-bottom:0">Manage active service windows and process waiting clients in real time.</p>
+            </div>
+            <div class="row">
+              <input id="dateFilter" type="date" style="border:1px solid #cbd5e1;border-radius:9px;padding:8px 10px;font-size:13px">
+              <button class="btn sm secondary" id="exportCsvBtn">Export CSV</button>
+            </div>
+          </div>
+
+          <div id="deskAlert" class="alert"></div>
+
+          <div class="stats" id="kpiStats"></div>
+
+          <h3 style="font-size:15px;color:var(--navy);margin:16px 0 10px">Service Windows</h3>
+          <div class="grid3" id="windowsGrid"></div>
+
+          <div class="divider"></div>
+
+          <!-- QR / TOKEN VERIFIER -->
+          <div class="row-between" style="margin-bottom:12px">
+            <h3 style="font-size:15px;color:var(--navy);margin:0">QR Ticket Verification &amp; Quick Lookup</h3>
+            <button class="btn sm secondary" id="scanQrCamBtn">Scan QR via Camera</button>
+          </div>
+          <div class="row" style="margin-bottom:12px">
+            <input id="lookupInput" placeholder="Scan or enter QR token (e.g. RQ-...) or queue # (e.g. R-001)" style="flex:1;min-width:240px;border:1px solid #cbd5e1;border-radius:9px;padding:10px 13px;font-size:13.5px">
+            <button class="btn" id="lookupBtn">Find Ticket</button>
+            <button class="btn secondary hidden" id="lookupClearBtn">Clear</button>
+          </div>
+          <div id="cameraScannerBox" class="hidden" style="margin-bottom:14px">
+            <video id="qrVideo" autoplay playsinline style="width:100%;max-width:360px;border-radius:11px;border:1px solid var(--line);display:block"></video>
+            <button class="btn sm danger" id="stopCamBtn" style="margin-top:8px">Stop camera</button>
+          </div>
+          <div id="lookupResult" class="hidden" style="margin-bottom:18px"></div>
+
+          <div class="divider"></div>
+
+          <!-- QUEUE TABLE FILTERS -->
+          <div class="row-between" style="margin-bottom:12px">
+            <h3 style="font-size:15px;color:var(--navy);margin:0">Daily Queue List</h3>
+            <div class="row">
+              <input id="searchInput" placeholder="Search name, ID, #, transaction..." style="border:1px solid #cbd5e1;border-radius:8px;padding:7px 11px;font-size:13px;min-width:210px">
+              <select id="statusFilter" style="border:1px solid #cbd5e1;border-radius:8px;padding:7px 10px;font-size:13px">
+                <option value="ALL">All statuses</option>
+                <option value="ACTIVE" selected>Active (Waiting/Called/Serving)</option>
+                <option value="Waiting">Waiting</option>
+                <option value="Called">Called</option>
+                <option value="Serving">Serving</option>
+                <option value="Completed">Completed</option>
+                <option value="Skipped">Skipped</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+              <select id="windowFilter" style="border:1px solid #cbd5e1;border-radius:8px;padding:7px 10px;font-size:13px">
+                <option value="ALL">All windows</option>
+                <option value="Window 1">Window 1</option>
+                <option value="Window 2">Window 2</option>
+                <option value="Window 3">Window 3</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap" id="queueTableWrap"></div>
+        </div>
+
+        <!-- TAB: WALK-IN TICKET -->
+        <div class="panel hidden" id="tab-walkin">
+          <h2>Issue Walk-in Ticket</h2>
+          <p class="sub">Generate a queue ticket at the Registrar counter for clients without an online account.</p>
+          <div id="walkinAlert" class="alert"></div>
+          <div class="grid2">
+            <div class="field"><label>Client full name</label><input id="walkinName" placeholder="e.g. Juan Dela Cruz"></div>
+            <div class="field"><label>Student / Client ID (optional)</label><input id="walkinStudentId" placeholder="e.g. 2024-00123"></div>
+          </div>
+          <div class="grid3">
+            <div class="field">
+              <label>Registrar transaction</label>
+              <select id="walkinTransaction">
+                <option value="">Select transaction</option>
+                <option>Transcript of Records (TOR)</option>
+                <option>Certificate of Enrollment</option>
+                <option>Certificate of Grades</option>
+                <option>Good Moral Certificate</option>
+                <option>Honorable Dismissal</option>
+                <option>Correction of Student Records</option>
+                <option>Other Registrar Inquiry</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Assigned window</label>
+              <select id="walkinWindow">
+                <option value="Window 1">Window 1</option>
+                <option value="Window 2">Window 2</option>
+                <option value="Window 3">Window 3</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Priority category</label>
+              <select id="walkinPriority">
+                <option value="Regular">Regular queue</option>
+                <option value="PWD">PWD (verified at counter)</option>
+                <option value="Senior Citizen">Senior citizen (verified at counter)</option>
+                <option value="Pregnant Client">Pregnant client (verified at counter)</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn" id="issueWalkinBtn">Issue Walk-in Ticket</button>
+          <div id="walkinResult" class="hidden" style="margin-top:20px"></div>
+        </div>
+
+        <!-- TAB: SETTINGS -->
+        <div class="panel hidden" id="tab-settings">
+          <h2>Queue Settings &amp; Announcements</h2>
+          <p class="sub">Update the waiting-room announcement banner and default wait estimate shown to students and on the Live Display.</p>
+          <div id="settingsAlert" class="alert"></div>
+          <div class="field">
+            <label>Live announcement banner (leave blank to hide)</label>
+            <textarea id="cfgAnnouncement" rows="3" placeholder="e.g. Window 2 is processing Transcript of Records releasing until 4:00 PM."></textarea>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label>Default estimated waiting time</label>
+              <input id="cfgEstimate" placeholder="15–25 minutes">
+            </div>
+            <div class="field">
+              <label>Office hours label</label>
+              <input id="cfgHours" placeholder="Mon–Fri · 8:00 AM – 5:00 PM">
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn" id="saveSettingsBtn">Save settings</button>
+            <button class="btn secondary" id="initWindowsBtn">Ensure default windows (1–3)</button>
+          </div>
+        </div>
+
+        <!-- TAB: STAFF & ACCESS (ADMIN ONLY) -->
+        <div class="panel hidden" id="tab-staff">
+          <h2>Staff &amp; Access Management</h2>
+          <p class="sub">Approve pending staff access requests and manage active Registrar personnel roles.</p>
+          <div id="staffAdminAlert" class="alert"></div>
+
+          <h3 style="font-size:15px;color:var(--navy);margin:0 0 10px">Pending Staff Requests</h3>
+          <div class="table-wrap" id="pendingRequestsWrap" style="margin-bottom:22px"></div>
+
+          <h3 style="font-size:15px;color:var(--navy);margin:0 0 10px">Authorized Staff &amp; Admins</h3>
+          <div class="table-wrap" id="staffListWrap"></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="foot">RegiQ · Marikina Polytechnic College Registrar Management Console · Powered by Firebase</div>
+  </main>
+
+  <script type="module" src="/js/manage.js"></script>
+</body>
+</html>

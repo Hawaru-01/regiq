@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RegiQ | Live Queue Display</title>
+  <link rel="stylesheet" href="/css/regiq.css">
+  <style>
+    body { background: #0f2438; color: #f8fafc; }
+    header { background: #102a43; border-bottom-color: rgba(255,255,255,0.1); }
+    .brand { color: #fff; }
+    .header-right { color: #cbd5e1; }
+    .header-right a { color: #93c5fd; }
+    .display-wrap { max-width: 1240px; margin: 28px auto; padding: 0 24px 40px; }
+    .display-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 22px; }
+    .disp-card {
+      background: #173552;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 250px;
+      justify-content: space-between;
+    }
+    .disp-card.active {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56,189,248,0.25);
+      background: #1a3e61;
+    }
+    .disp-win { font-size: 20px; font-weight: 800; color: #e2e8f0; }
+    .disp-num { font-size: 68px; font-weight: 900; letter-spacing: 2px; color: #38bdf8; line-height: 1.05; }
+    .disp-num.idle { color: #64748b; font-size: 48px; }
+    .disp-tx { font-size: 16px; color: #cbd5e1; font-weight: 600; }
+    .disp-clock { font-size: 26px; font-weight: 800; color: #fff; }
+    .disp-announce {
+      background: #1e40af;
+      color: #fff;
+      padding: 16px 20px;
+      border-radius: 13px;
+      font-size: 16px;
+      margin-top: 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    @media (max-width: 900px) { .display-grid { grid-template-columns: 1fr; } .disp-num { font-size: 52px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="logo">R</div>RegiQ · Live Queue Board</div>
+    <div class="header-right">
+      <a href="/">Student Portal</a>
+      <a href="/manage">Management Console</a>
+      <button class="btn sm secondary" id="soundToggleBtn">Sound: Off (Click to enable)</button>
+      <span class="pill" id="connPill">● Live</span>
+    </div>
+  </header>
+
+  <main class="display-wrap">
+    <div class="row-between">
+      <div>
+        <div class="eyebrow" style="color:#7dd3fc">Marikina Polytechnic College · Registrar</div>
+        <h1 style="margin:6px 0 4px;font-size:34px;color:#fff">Now Serving</h1>
+        <p style="margin:0;color:#94a3b8;font-size:14px" id="hoursText">Mon–Fri · 8:00 AM – 5:00 PM</p>
+      </div>
+      <div style="text-align:right">
+        <div class="disp-clock" id="clockText">--:--</div>
+        <div style="color:#94a3b8;font-size:13px" id="dateText"></div>
+      </div>
+    </div>
+
+    <div class="display-grid" id="displayGrid"></div>
+
+    <div class="disp-announce hidden" id="dispAnnounce"></div>
+  </main>
+
+  <script type="module" src="/js/display.js"></script>
+</body>
+</html>
